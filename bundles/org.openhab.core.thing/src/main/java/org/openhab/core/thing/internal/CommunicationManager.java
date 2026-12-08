@@ -552,9 +552,25 @@ public class CommunicationManager implements EventSubscriber, RegistryChangeList
 
     private void cleanup(ItemChannelLink link) {
         synchronized (profiles) {
-            profiles.remove(link.getUID());
+            removeProfile(link.getUID());
         }
         profileFactories.values().forEach(list -> list.remove(link.getUID()));
+    }
+
+    /**
+     * Removes the profile of a link together with its safe call proxies, which would otherwise keep the old profile.
+     * Must be called while holding the lock on {@link #profiles}.
+     */
+    private void removeProfile(String linkUID) {
+        Profile profile = profiles.remove(linkUID);
+        if (profile != null) {
+            profileSafeCallCache.keySet().removeIf(key -> key.profile() == profile);
+        }
+    }
+
+    // package-private for tests
+    int getProfileSafeCallCacheSize() {
+        return profileSafeCallCache.size();
     }
 
     @Override
@@ -581,7 +597,7 @@ public class CommunicationManager implements EventSubscriber, RegistryChangeList
     protected void removeProfileFactory(ProfileFactory profileFactory) {
         Set<String> links = profileFactories.remove(profileFactory);
         synchronized (profiles) {
-            links.forEach(profiles::remove);
+            links.forEach(this::removeProfile);
         }
     }
 
